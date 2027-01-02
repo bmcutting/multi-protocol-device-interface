@@ -340,6 +340,10 @@ dispositivo que deja de publicar no genera ningún evento, y un consumidor que
 solo escucha eventos no distingue eso de un proceso estable. Al vencer el plazo,
 el canal reemite el último valor conocido.
 
+La suscripción entrega `Result<Reading>`, igual que `ReadAsync`. Si el enlace
+falla, el consumidor recibe el fallo y la secuencia sigue abierta. Modbus lo
+emite una sola vez, hasta que se recupera; MQTT lo repite en cada período.
+
 ### Los accesos Modbus se serializan
 
 Modbus TCP sobre un mismo socket es estrictamente petición-respuesta: se manda

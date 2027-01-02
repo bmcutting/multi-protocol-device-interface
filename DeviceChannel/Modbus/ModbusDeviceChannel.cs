@@ -11,7 +11,8 @@ namespace DeviceChannel.Modbus;
 /// <remarks>
 /// El protocolo no dispone de mecanismo de notificación, por lo que
 /// <see cref="SubscribeAsync"/> se implementa consultando al esclavo con la
-/// cadencia que indica el período y emitiendo el valor cuando cambia. Dado que
+/// cadencia que indica el período y emitiendo el valor cuando cambia. Un fallo
+/// se emite una vez, y al recuperarse se emite el valor aunque sea el mismo. Dado que
 /// ese sondeo comparte conexión con las lecturas del consumidor, todas las
 /// transacciones se serializan.
 /// </remarks>
@@ -140,7 +141,7 @@ public sealed class ModbusDeviceChannel : IDeviceChannel
         }
     }
 
-    public async IAsyncEnumerable<Reading> SubscribeAsync(
+    public async IAsyncEnumerable<Result<Reading>> SubscribeAsync(
         DeviceData data,
         TimeSpan period,
         [EnumeratorCancellation] CancellationToken ct = default)
@@ -152,7 +153,7 @@ public sealed class ModbusDeviceChannel : IDeviceChannel
             throw new ArgumentOutOfRangeException(nameof(period), "El período debe ser mayor que cero.");
 
         object? lastValue = null;
-        bool first = true;
+        bool failing = false;
 
         while (!ct.IsCancellationRequested)
         {
@@ -160,22 +161,16 @@ public sealed class ModbusDeviceChannel : IDeviceChannel
 
             Result<Reading> result = await ReadAsync(modbusData, ct);
 
-            if (result.IsFailure)
-            {
-                await Task.Delay(period, _time, ct);
-                continue;
-            }
-
-            Reading reading = result.Value;
             TimeSpan elapsed = _time.GetElapsedTime(startedAt);
 
-            if (first || !ValuesEqual(reading.Value, lastValue))
-            {
-                lastValue = reading.Value;
-                first = false;
+            object? value = result.IsSuccess ? result.Value.Value : null;
+            bool isNews = result.IsFailure ? !failing : !Equals(value, lastValue);
 
-                yield return reading;
-            }
+            lastValue = value;
+            failing = result.IsFailure;
+
+            if (isNews)
+                yield return result;
 
             TimeSpan remaining = period - elapsed;
             if (remaining > TimeSpan.Zero)
@@ -242,13 +237,6 @@ public sealed class ModbusDeviceChannel : IDeviceChannel
             _ => throw new NotSupportedException($"Tipo de dato no soportado: {data.DataType}"),
         };
     }
-
-    private static bool ValuesEqual(object? a, object? b) => (a, b) switch
-    {
-        (null, null) => true,
-        (null, _) or (_, null) => false,
-        _ => a.Equals(b),
-    };
 
     private static ushort[] Encode(object value, ModbusDeviceData data)
     {

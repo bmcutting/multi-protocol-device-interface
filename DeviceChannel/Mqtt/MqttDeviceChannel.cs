@@ -136,7 +136,7 @@ public sealed class MqttDeviceChannel : IDeviceChannel
         }
     }
 
-    public async IAsyncEnumerable<Reading> SubscribeAsync(
+    public async IAsyncEnumerable<Result<Reading>> SubscribeAsync(
         DeviceData data,
         TimeSpan period,
         [EnumeratorCancellation] CancellationToken ct = default)
@@ -165,30 +165,9 @@ public sealed class MqttDeviceChannel : IDeviceChannel
             {
                 Reading? next = await ReadNextOrTimeoutAsync(channel.Reader, period, ct);
 
-                if (next is not null)
-                {
-                    Result<Reading> decoded = Decode(next, mqttData);
-
-                    if (decoded.IsSuccess)
-                        yield return decoded.Value;
-
-                    continue;
-                }
-
-                Reading? last;
-                lock (_cacheLock)
-                    _lastReadings.TryGetValue(mqttData.Topic, out last);
-
-                if (last is null)
-                {
-                    yield return Reading.Empty(_time.GetUtcNow());
-                    continue;
-                }
-
-                Result<Reading> lastDecoded = Decode(last, mqttData);
-
-                if (lastDecoded.IsSuccess)
-                    yield return lastDecoded.Value;
+                yield return next is not null
+                    ? Decode(next, mqttData)
+                    : await ReadAsync(mqttData, ct);
             }
         }
         finally

@@ -18,15 +18,19 @@ public interface IDeviceChannel : IAsyncDisposable
 
     Task<Result> WriteAsync(DeviceData data, object value, CancellationToken ct = default);
 
+    /// <summary>
+    /// Sigue un dato hasta que se cancela. Los fallos llegan como un resultado
+    /// más y no terminan la secuencia: si el canal se vuelve a conectar, los
+    /// valores continúan.
+    /// </summary>
     /// <param name="data">Dato del dispositivo que se quiere seguir.</param>
     /// <param name="period">
-    /// Período con el que el consumidor espera tener noticias del dato. Cada
-    /// canal lo cumple con los medios de su protocolo: el que no dispone de
-    /// notificación consulta con esa cadencia; el que la recibe la aprovecha y
-    /// solo interviene cuando transcurre ese tiempo sin novedades.
+    /// Cada cuánto se comprueba el dato. Modbus consulta con esa cadencia y
+    /// solo emite cuando el valor cambia o el enlace falla. MQTT emite cada
+    /// publicación y, si pasa ese tiempo sin ninguna, repite el último valor.
     /// </param>
     /// <param name="ct">Cancela la suscripción y termina la secuencia.</param>
-    IAsyncEnumerable<Reading> SubscribeAsync(
+    IAsyncEnumerable<Result<Reading>> SubscribeAsync(
         DeviceData data,
         TimeSpan period,
         CancellationToken ct = default);

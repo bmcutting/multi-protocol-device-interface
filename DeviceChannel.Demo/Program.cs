@@ -256,9 +256,17 @@ async Task WatchOneAsync(ConfiguredData data, CancellationToken ct)
 
     try
     {
-        await foreach (Reading reading in data.Channel.SubscribeAsync(
+        await foreach (Result<Reading> result in data.Channel.SubscribeAsync(
             data.Data, TimeSpan.FromSeconds(2), ct))
         {
+            if (result.IsFailure)
+            {
+                Write($"  {data.Name,-22} ERROR   {result.Error}", ConsoleColor.Red);
+                continue;
+            }
+
+            Reading reading = result.Value;
+
             // The channel repeats the last known value when the deadline
             // expires with no news. The Timestamp, unchanged, gives it away.
             bool repeated = previous == reading.Timestamp;
