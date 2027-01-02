@@ -319,17 +319,16 @@ emite una sola vez, hasta que se recupera; MQTT lo repite en cada período.
 
 ### Los accesos Modbus se serializan
 
-Modbus TCP sobre un mismo socket es estrictamente petición-respuesta: se manda
-una consulta, se espera la respuesta, y hasta que no llega no se puede mandar la
-siguiente. No es una limitación de esta implementación, es cómo está definido el
-protocolo. Si dos consultas salen a la vez, las respuestas vuelven sin nada que
-indique a cuál corresponde cada una.
+Modbus TCP numera cada petición, así que el protocolo permite tener varias en
+curso por la misma conexión. En la práctica muchos equipos atienden una sola
+cada vez, y el cliente que usa este canal espera cada respuesta antes de enviar
+la siguiente consulta.
 
 Un programa que solo lee de vez en cuando nunca se topa con eso. El problema lo
 crea la suscripción fabricada: `SubscribeAsync` deja un bucle sondeando en
 segundo plano, y ese bucle usa la misma conexión por la que el consumidor sigue
 pidiendo lecturas y escrituras cuando le conviene. Dos cosas hablando a la vez
-por un enlace que no lo admite.
+por un enlace que atiende una cada vez.
 
 Por eso todas las transacciones —las del sondeo y las del consumidor— pasan por
 un `SemaphoreSlim`, que es un cerrojo que solo deja pasar a uno a la vez y hace
