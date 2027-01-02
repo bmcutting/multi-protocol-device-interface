@@ -130,46 +130,26 @@ un sensor no se confunda con normalidad.
 
 ## B. Contra un esclavo y un broker reales
 
-Si ya tienes corriendo un simulador Modbus —ModRSsim2, Diagslave, un PLC— y un
-broker Mosquitto, la demostración puede usarlos en lugar de los simulados:
+Las direcciones se cambian en el archivo de instalación, no en la línea de
+comandos. Copia `DeviceChannel.Demo/installation.json`, ajusta los `endpoint`,
+`unitId` y `startAddress` a tu equipo (ver [Definir los
+dispositivos](#definir-los-dispositivos)) y arranca sin simuladores:
 
 ```bash
-dotnet run --project DeviceChannel.Demo -- --modbus 127.0.0.1:502 --mqtt 127.0.0.1:1883
+dotnet run --project DeviceChannel.Demo -- --file planta.json --no-simulator
 ```
 
-`--modbus` desactiva el esclavo simulado y `--mqtt` desactiva los sensores
-simulados, de modo que se pueden combinar por separado:
+| Opción | Efecto |
+| --- | --- |
+| `--file <ruta>` | Archivo de instalación. Por defecto, `installation.json`. |
+| `--no-simulator` | No levanta el esclavo ni los sensores simulados. |
+| `--simulated-modbus-port <puerto>` | Puerto del esclavo simulado, 5020 por defecto. El `endpoint` del archivo debe coincidir. |
 
-```bash
-# Esclavo real, sensores MQTT simulados
-dotnet run --project DeviceChannel.Demo -- --modbus 127.0.0.1:502
-
-# Esclavo simulado, broker real sin sensores simulados
-dotnet run --project DeviceChannel.Demo -- --mqtt 127.0.0.1:1883
-```
-
-La cabecera indica en todo momento qué se está usando:
-
-```
-  Modbus  127.0.0.1:502 unit 1   (real)
-  MQTT    127.0.0.1:1883 hospital/room302/#   (not simulated)
-```
-
-### Ajustar las direcciones
-
-Por defecto la demostración espera la temperatura en el registro 0, la consigna
-en el 2 y la luz en la bobina 0, con el esclavo número 1. Si tu dispositivo usa
-otras, se indican al arrancar:
-
-```bash
-dotnet run --project DeviceChannel.Demo --   --modbus 192.168.1.50:502 --unit 3 --temperature 100 --setpoint 102 --light 5
-```
-
-`dotnet run --project DeviceChannel.Demo -- --help` lista todas las opciones.
+Una opción desconocida detiene el programa con un error.
 
 ### Publicar a mano en MQTT
 
-Con `--mqtt` no hay sensores simulados, así que los dos dispositivos
+Con `--no-simulator` no hay sensores simulados, así que los dos dispositivos
 inalámbricos aparecen como `no data yet` hasta que alguien publique. Desde
 otra terminal:
 

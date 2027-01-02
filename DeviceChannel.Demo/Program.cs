@@ -10,7 +10,16 @@ using DeviceChannel.TestSlave;
 // file only knows IDeviceChannel.
 // ---------------------------------------------------------------------------
 
-var options = Options.Read(args);
+Result<Options> parsed = Options.Read(args);
+
+if (parsed.IsFailure)
+{
+    Write($"{parsed.Error} Use --help to list the options.", ConsoleColor.Red);
+    Environment.ExitCode = 1;
+    return;
+}
+
+Options options = parsed.Value;
 
 if (options.Help)
 {
