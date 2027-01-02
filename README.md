@@ -17,6 +17,7 @@ los canales existentes ni el código que consume los datos.
 | `DeviceChannel` | La biblioteca, publicada como un único paquete NuGet. Se organiza en cuatro carpetas, cada una con su espacio de nombres (ver la tabla siguiente). |
 | `DeviceChannel.Demo` | Menú de consola que lee, escribe y vigila los dispositivos con el mismo código para ambos protocolos. |
 | `DeviceChannel.TestSlave` | Esclavo Modbus TCP en memoria para probar sin hardware. |
+| `DeviceChannel.Tests` | Tests de los canales, el cargador y las opciones de la demostración. |
 
 Dentro de `DeviceChannel`:
 
