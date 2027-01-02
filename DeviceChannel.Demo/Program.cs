@@ -6,8 +6,7 @@ using DeviceChannel.TestSlave;
 
 // ---------------------------------------------------------------------------
 // Room 302 of a hospital. The devices are not written here: they come from
-// installation.json, which also decides which protocol each one speaks. This
-// file only knows IDeviceChannel.
+// installation.json, which also decides which protocol each one speaks.
 // ---------------------------------------------------------------------------
 
 Result<Options> parsed = Options.Read(args);
@@ -215,6 +214,7 @@ async Task WriteOneAsync()
     }
 
     Console.WriteLine();
+    DateTimeOffset writtenAt = DateTimeOffset.UtcNow;
     Result result = await target.Channel.WriteAsync(target.Data, value, cts.Token);
 
     if (result.IsFailure)
@@ -225,15 +225,28 @@ async Task WriteOneAsync()
 
     Write($"  Written to {target.Name} over {target.Protocol}.", ConsoleColor.Green);
 
-    // On MQTT the value travels to the broker and comes back as a publication,
-    // so the read-back is not immediate the way a Modbus register is.
-    if (target.Protocol == "MQTT")
-        await Task.Delay(TimeSpan.FromMilliseconds(300));
-
-    Result<Reading> readBack = await target.Channel.ReadAsync(target.Data, cts.Token);
+    Result<Reading> readBack = await ReadBackAsync(target, writtenAt);
 
     if (readBack.IsSuccess)
         Console.WriteLine($"  Check: it now reads {target.Describe(readBack.Value)}.");
+}
+
+// A channel may answer with a value it received before the write, so this waits
+// up to half a second for a newer one.
+async Task<Result<Reading>> ReadBackAsync(ConfiguredData target, DateTimeOffset writtenAt)
+{
+    for (int attempt = 0; ; attempt++)
+    {
+        Result<Reading> result = await target.Channel.ReadAsync(target.Data, cts.Token);
+
+        if (result.IsFailure || attempt == 10)
+            return result;
+
+        if (result.Value.HasValue && result.Value.Timestamp >= writtenAt)
+            return result;
+
+        await Task.Delay(TimeSpan.FromMilliseconds(50), cts.Token);
+    }
 }
 
 async Task WatchAsync()
