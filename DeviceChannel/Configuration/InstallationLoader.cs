@@ -6,10 +6,9 @@ using DeviceChannel.Mqtt;
 namespace DeviceChannel.Configuration;
 
 /// <summary>
-/// Construye una instalación a partir de un archivo JSON. Es el único punto de
-/// la aplicación donde se decide qué canal corresponde a cada origen:
-/// añadir un protocolo es añadir una rama aquí y su implementación de
-/// <see cref="IDeviceChannel"/>.
+/// Construye una instalación a partir de un archivo JSON. Un protocolo nuevo
+/// necesita una rama en <see cref="CreateChannel"/>, otra en
+/// <see cref="CreateData"/> y sus campos en <see cref="DataEntry"/>.
 /// </summary>
 public static class InstallationLoader
 {
@@ -73,21 +72,12 @@ public static class InstallationLoader
                 return Result<Installation>.Failure(
                     $"El dato '{entry.Name}' referencia el origen '{entry.Source}', que no está definido.");
 
-            SourceEntry source = sources[entry.Source];
-            Result<DeviceData> deviceData = CreateData(entry, source);
+            Result<ConfiguredData> configured = CreateData(entry, sources[entry.Source], channel);
 
-            if (deviceData.IsFailure)
-                return Result<Installation>.Failure(deviceData.Error!);
+            if (configured.IsFailure)
+                return Result<Installation>.Failure(configured.Error!);
 
-            data.Add(new ConfiguredData
-            {
-                Name = entry.Name,
-                Channel = channel,
-                Data = deviceData.Value,
-                Protocol = Normalize(source.Protocol) is "modbus" ? "Modbus" : "MQTT",
-                Device = entry.Device,
-                Unit = entry.Unit,
-            });
+            data.Add(configured.Value);
         }
 
         return Result<Installation>.Success(new Installation(channels, data));
@@ -127,58 +117,76 @@ public static class InstallationLoader
         }
     }
 
-    private static Result<DeviceData> CreateData(DataEntry entry, SourceEntry source)
+    private static Result<ConfiguredData> CreateData(DataEntry entry, SourceEntry source, IDeviceChannel channel)
     {
         switch (Normalize(source.Protocol))
         {
             case "modbus":
                 if (!Enum.TryParse(entry.RegisterType, ignoreCase: true, out ModbusRegisterType registerType))
-                    return Result<DeviceData>.Failure(
+                    return Result<ConfiguredData>.Failure(
                         $"El dato '{entry.Name}' no declara un registerType válido: '{entry.RegisterType}'.");
 
                 if (!Enum.TryParse(entry.DataType, ignoreCase: true, out ModbusDataType dataType))
-                    return Result<DeviceData>.Failure(
+                    return Result<ConfiguredData>.Failure(
                         $"El dato '{entry.Name}' no declara un dataType válido: '{entry.DataType}'.");
 
                 ModbusWordOrder wordOrder = ModbusWordOrder.HighWordFirst;
 
                 if (entry.WordOrder is not null
                     && !Enum.TryParse(entry.WordOrder, ignoreCase: true, out wordOrder))
-                    return Result<DeviceData>.Failure(
+                    return Result<ConfiguredData>.Failure(
                         $"El dato '{entry.Name}' no declara un wordOrder válido: '{entry.WordOrder}'.");
 
                 Uri.TryCreate(Absolute(source.Endpoint), UriKind.Absolute, out Uri? endpoint);
 
-                return Result<DeviceData>.Success(new ModbusDeviceData
+                return Result<ConfiguredData>.Success(new ConfiguredData
                 {
                     Name = entry.Name,
-                    Endpoint = endpoint!,
-                    UnitId = entry.UnitId,
-                    RegisterType = registerType,
-                    StartAddress = entry.StartAddress,
-                    DataType = dataType,
-                    WordOrder = wordOrder,
-                    Access = entry.Access,
+                    Channel = channel,
+                    Protocol = "Modbus",
+                    Device = entry.Device,
+                    Unit = entry.Unit,
+                    IsBoolean = dataType is ModbusDataType.Bool,
+                    Data = new ModbusDeviceData
+                    {
+                        Name = entry.Name,
+                        Endpoint = endpoint!,
+                        UnitId = entry.UnitId,
+                        RegisterType = registerType,
+                        StartAddress = entry.StartAddress,
+                        DataType = dataType,
+                        WordOrder = wordOrder,
+                        Access = entry.Access,
+                    },
                 });
 
             case "mqtt":
                 if (string.IsNullOrWhiteSpace(entry.Topic))
-                    return Result<DeviceData>.Failure($"El dato '{entry.Name}' no declara un topic.");
+                    return Result<ConfiguredData>.Failure($"El dato '{entry.Name}' no declara un topic.");
 
                 if (!Enum.TryParse(entry.PayloadType, ignoreCase: true, out MqttPayloadType payloadType))
-                    return Result<DeviceData>.Failure(
+                    return Result<ConfiguredData>.Failure(
                         $"El dato '{entry.Name}' no declara un payloadType válido: '{entry.PayloadType}'.");
 
-                return Result<DeviceData>.Success(new MqttDeviceData
+                return Result<ConfiguredData>.Success(new ConfiguredData
                 {
                     Name = entry.Name,
-                    Topic = entry.Topic,
-                    PayloadType = payloadType,
-                    Access = entry.Access,
+                    Channel = channel,
+                    Protocol = "MQTT",
+                    Device = entry.Device,
+                    Unit = entry.Unit,
+                    IsBoolean = payloadType is MqttPayloadType.Boolean,
+                    Data = new MqttDeviceData
+                    {
+                        Name = entry.Name,
+                        Topic = entry.Topic,
+                        PayloadType = payloadType,
+                        Access = entry.Access,
+                    },
                 });
 
             default:
-                return Result<DeviceData>.Failure(
+                return Result<ConfiguredData>.Failure(
                     $"El dato '{entry.Name}' pertenece a un origen con protocolo no soportado.");
         }
     }

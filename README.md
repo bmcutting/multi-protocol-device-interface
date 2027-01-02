@@ -23,8 +23,8 @@ Dentro de `DeviceChannel`:
 | Carpeta y espacio de nombres | Contenido |
 | --- | --- |
 | `Abstractions` → `DeviceChannel.Abstractions` | El contrato: `IDeviceChannel`, `Reading`, `DeviceData`, `Result`. No usa nada de Modbus ni de MQTT. |
-| `Modbus` → `DeviceChannel.Modbus` | Canal Modbus TCP sobre NModbus. |
-| `Mqtt` → `DeviceChannel.Mqtt` | Canal MQTT sobre MQTTnet. |
+| `Modbus` → `DeviceChannel.Modbus` | Canal Modbus TCP sobre NModbus y `ModbusDeviceData`. |
+| `Mqtt` → `DeviceChannel.Mqtt` | Canal MQTT sobre MQTTnet y `MqttDeviceData`. |
 | `Configuration` → `DeviceChannel.Configuration` | Construye la instalación desde un archivo JSON. |
 
 Para usarlo en otro proyecto:
@@ -261,13 +261,6 @@ Esa restricción no viaja en ninguna trama, así que se declara en el contrato c
 ocurre con una sonda: la temperatura de la habitación está en un registro que
 Modbus deja escribir, y aun así escribirla no significa nada.
 
-### Añadir un protocolo
-
-Todo el conocimiento de protocolos vive en `InstallationLoader`, en un `switch`
-de dos ramas que decide qué canal construir para cada origen. Sumar OPC UA
-es añadir una rama ahí y su implementación de `IDeviceChannel`. El código que
-consume los datos no se toca.
-
 ## Lo que cada protocolo no implementa
 
 Ninguno de los dos implementa el contrato entero. Cada uno resuelve de fábrica
@@ -372,9 +365,13 @@ diferencia entre traer una operación de fábrica y tener que fabricarla.
 
 ## Añadir un protocolo
 
-Implementar `IDeviceChannel` y una subclase de `DeviceData` con lo que ese
-protocolo necesite para localizar un dato. Nada más: ni los canales
-existentes ni el código que consume los datos se tocan.
+1. Una subclase de `DeviceData` con lo que el protocolo necesita para localizar
+   un dato.
+2. Una implementación de `IDeviceChannel`.
+3. Para declararlo en el archivo JSON: sus campos en `DataEntry` y una rama en
+   `CreateChannel` y otra en `CreateData`, dentro de `InstallationLoader`.
+
+Los canales existentes y el código que consume los datos no se tocan.
 
 Al hacerlo, las preguntas que conviene contestar son las mismas que resolvieron
 estos dos: qué mitad del contrato trae el protocolo, qué hay que fabricarle, qué

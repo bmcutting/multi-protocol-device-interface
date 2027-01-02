@@ -50,5 +50,8 @@ public sealed record ConfiguredData
 
     public string? Unit { get; init; }
 
+    /// <summary>Si el dato es un sí o no, en lugar de un número o un texto.</summary>
+    public bool IsBoolean { get; init; }
+
     public bool IsWritable => Data.Access is DataAccess.ReadWrite;
 }

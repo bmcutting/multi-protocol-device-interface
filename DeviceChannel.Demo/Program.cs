@@ -179,7 +179,7 @@ async Task WriteOneAsync()
     ConfiguredData target = writable[chosen - 1];
     object value;
 
-    if (target.IsSwitch())
+    if (target.IsBoolean)
     {
         string question = target.Unit switch
         {
