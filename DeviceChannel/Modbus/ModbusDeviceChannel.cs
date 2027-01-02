@@ -51,7 +51,7 @@ public sealed class ModbusDeviceChannel : IDeviceChannel
             _master = new ModbusFactory().CreateMaster(_client);
             return Result.Success();
         }
-        catch (Exception ex)
+        catch (SocketException ex)
         {
             return Result.Failure($"No se pudo conectar con {_endpoint}: {ex.Message}");
         }
@@ -59,18 +59,12 @@ public sealed class ModbusDeviceChannel : IDeviceChannel
 
     public Task<Result> DisconnectAsync(CancellationToken ct = default)
     {
-        try
-        {
-            _master?.Dispose();
-            _master = null;
-            _client?.Close();
-            _client = null;
-            return Task.FromResult(Result.Success());
-        }
-        catch (Exception ex)
-        {
-            return Task.FromResult(Result.Failure($"Error al desconectar de {_endpoint}: {ex.Message}"));
-        }
+        _master?.Dispose();
+        _master = null;
+        _client?.Close();
+        _client = null;
+
+        return Task.FromResult(Result.Success());
     }
 
     public async Task<Result<Reading>> ReadAsync(DeviceData data, CancellationToken ct = default)
@@ -82,13 +76,18 @@ public sealed class ModbusDeviceChannel : IDeviceChannel
             return Result<Reading>.Failure($"El canal a {_endpoint} no está conectado.");
 
         await _transactionGate.WaitAsync(ct);
+        IModbusMaster? master = _master;
         try
         {
-            object raw = await ReadRegistersAsync(modbusData);
+            // El canal pudo cerrarse mientras esta lectura esperaba su turno.
+            if (master is null)
+                return Result<Reading>.Failure($"El canal a {_endpoint} no está conectado.");
+
+            object raw = await ReadRegistersAsync(master, modbusData);
             object value = Decode(raw, modbusData);
             return Result<Reading>.Success(Reading.Of(value, _time.GetUtcNow()));
         }
-        catch (Exception ex)
+        catch (Exception ex) when (IsTransactionFailure(ex) || master != _master)
         {
             return Result<Reading>.Failure($"Error al leer {modbusData}: {ex.Message}");
         }
@@ -110,17 +109,21 @@ public sealed class ModbusDeviceChannel : IDeviceChannel
             return Result.Failure($"El canal a {_endpoint} no está conectado.");
 
         await _transactionGate.WaitAsync(ct);
+        IModbusMaster? master = _master;
         try
         {
+            if (master is null)
+                return Result.Failure($"El canal a {_endpoint} no está conectado.");
+
             switch (modbusData.RegisterType)
             {
                 case ModbusRegisterType.Coil:
-                    await _master!.WriteSingleCoilAsync(
+                    await master.WriteSingleCoilAsync(
                         modbusData.UnitId, modbusData.StartAddress, Convert.ToBoolean(value));
                     break;
 
                 case ModbusRegisterType.HoldingRegister:
-                    await _master!.WriteMultipleRegistersAsync(
+                    await master.WriteMultipleRegistersAsync(
                         modbusData.UnitId, modbusData.StartAddress, Encode(value, modbusData));
                     break;
 
@@ -131,7 +134,11 @@ public sealed class ModbusDeviceChannel : IDeviceChannel
 
             return Result.Success();
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is FormatException or InvalidCastException or OverflowException)
+        {
+            return Result.Failure($"El valor '{value}' no se puede convertir a {modbusData.DataType}: {ex.Message}");
+        }
+        catch (Exception ex) when (IsTransactionFailure(ex) || master != _master)
         {
             return Result.Failure($"Error al escribir en {modbusData}: {ex.Message}");
         }
@@ -190,16 +197,23 @@ public sealed class ModbusDeviceChannel : IDeviceChannel
 
     #region Helpers
 
-    private async Task<object> ReadRegistersAsync(ModbusDeviceData data) => data.RegisterType switch
+    /// <summary>
+    /// Fallos previstos de una transacción: el enlace se cae, el esclavo
+    /// responde con una excepción Modbus o el dato está mal declarado.
+    /// </summary>
+    private static bool IsTransactionFailure(Exception ex) =>
+        ex is IOException or SocketException or SlaveException or NotSupportedException;
+
+    private static async Task<object> ReadRegistersAsync(IModbusMaster master, ModbusDeviceData data) => data.RegisterType switch
     {
         ModbusRegisterType.Coil =>
-            await _master!.ReadCoilsAsync(data.UnitId, data.StartAddress, data.Length),
+            await master.ReadCoilsAsync(data.UnitId, data.StartAddress, data.Length),
         ModbusRegisterType.DiscreteInput =>
-            await _master!.ReadInputsAsync(data.UnitId, data.StartAddress, data.Length),
+            await master.ReadInputsAsync(data.UnitId, data.StartAddress, data.Length),
         ModbusRegisterType.HoldingRegister =>
-            await _master!.ReadHoldingRegistersAsync(data.UnitId, data.StartAddress, data.Length),
+            await master.ReadHoldingRegistersAsync(data.UnitId, data.StartAddress, data.Length),
         ModbusRegisterType.InputRegister =>
-            await _master!.ReadInputRegistersAsync(data.UnitId, data.StartAddress, data.Length),
+            await master.ReadInputRegistersAsync(data.UnitId, data.StartAddress, data.Length),
         _ => throw new NotSupportedException($"Tipo de registro no soportado: {data.RegisterType}"),
     };
 
@@ -213,7 +227,7 @@ public sealed class ModbusDeviceChannel : IDeviceChannel
     private static object DecodeRegisters(ushort[] registers, ModbusDeviceData data)
     {
         if (registers.Length < data.Length)
-            throw new InvalidOperationException(
+            throw new IOException(
                 $"El esclavo devolvió {registers.Length} registros y {data.Name} requiere {data.Length}.");
 
         if (data.DataType is ModbusDataType.Int16)

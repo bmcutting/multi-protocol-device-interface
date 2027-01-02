@@ -98,7 +98,8 @@ public static class InstallationLoader
         switch (Normalize(source.Protocol))
         {
             case "modbus":
-                if (!Uri.TryCreate(Absolute(source.Endpoint), UriKind.Absolute, out Uri? endpoint))
+                if (!Uri.TryCreate(Absolute(source.Endpoint), UriKind.Absolute, out Uri? endpoint)
+                    || endpoint.Port < 0)
                     return Result<IDeviceChannel>.Failure(
                         $"El origen '{source.Name}' tiene un extremo inválido: '{source.Endpoint}'.");
 

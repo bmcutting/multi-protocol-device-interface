@@ -65,15 +65,22 @@ while (!quit && !cts.IsCancellationRequested)
     string choice = Console.ReadLine()?.Trim() ?? "0";
     Console.WriteLine();
 
-    switch (choice)
+    try
     {
-        case "1": await ConnectAsync(); break;
-        case "2": await DisconnectAsync(); break;
-        case "3": await ReadAllAsync(); break;
-        case "4": await WriteOneAsync(); break;
-        case "5": await WatchAsync(); break;
-        case "0": quit = true; break;
-        default: Write("  Unknown option.", ConsoleColor.DarkYellow); break;
+        switch (choice)
+        {
+            case "1": await ConnectAsync(); break;
+            case "2": await DisconnectAsync(); break;
+            case "3": await ReadAllAsync(); break;
+            case "4": await WriteOneAsync(); break;
+            case "5": await WatchAsync(); break;
+            case "0": quit = true; break;
+            default: Write("  Unknown option.", ConsoleColor.DarkYellow); break;
+        }
+    }
+    catch (OperationCanceledException) when (cts.IsCancellationRequested)
+    {
+        quit = true;
     }
 
     Console.WriteLine();
