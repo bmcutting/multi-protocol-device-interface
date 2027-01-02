@@ -14,12 +14,24 @@ los canales existentes ni el código que consume los datos.
 
 | Proyecto | Contenido |
 | --- | --- |
-| `DeviceChannel.Abstractions` | El contrato: `IDeviceChannel`, `Reading`, `DeviceData`, `Result`. Sin dependencias. |
-| `DeviceChannel.Modbus` | Canal Modbus TCP sobre NModbus. |
-| `DeviceChannel.Mqtt` | Canal MQTT sobre MQTTnet. |
-| `DeviceChannel.Configuration` | Construye la instalación desde un archivo JSON. |
+| `DeviceChannel` | La biblioteca, publicada como un único paquete NuGet. Se organiza en cuatro carpetas, cada una con su espacio de nombres (ver la tabla siguiente). |
 | `DeviceChannel.Demo` | Consumidor que usa ambos canales sin una sola línea específica de protocolo. |
 | `DeviceChannel.TestSlave` | Esclavo Modbus TCP en memoria para probar sin hardware. |
+
+Dentro de `DeviceChannel`:
+
+| Carpeta y espacio de nombres | Contenido |
+| --- | --- |
+| `Abstractions` → `DeviceChannel.Abstractions` | El contrato: `IDeviceChannel`, `Reading`, `DeviceData`, `Result`. No usa nada de Modbus ni de MQTT. |
+| `Modbus` → `DeviceChannel.Modbus` | Canal Modbus TCP sobre NModbus. |
+| `Mqtt` → `DeviceChannel.Mqtt` | Canal MQTT sobre MQTTnet. |
+| `Configuration` → `DeviceChannel.Configuration` | Construye la instalación desde un archivo JSON. |
+
+Para usarlo en otro proyecto:
+
+```bash
+dotnet add package DeviceChannel
+```
 
 ## Probar la interfaz
 

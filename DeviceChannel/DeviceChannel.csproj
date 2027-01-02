@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Un único paquete NuGet: el contrato (carpeta Abstractions), los canales
+       Modbus TCP y MQTT, y el cargador de instalaciones (Configuration).
+       Cada carpeta conserva su espacio de nombres: DeviceChannel.Abstractions,
+       DeviceChannel.Modbus, DeviceChannel.Mqtt y DeviceChannel.Configuration. -->
+  <PropertyGroup>
+    <TargetFramework>net9.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <RootNamespace>DeviceChannel</RootNamespace>
+    <Description>Un contrato único para comunicarse con dispositivos de campo, IDeviceChannel, con canales Modbus TCP (NModbus) y MQTT (MQTTnet) y un cargador que construye la instalación desde un archivo JSON.</Description>
+    <PackageTags>$(PackageTags);modbus-tcp;nmodbus;mqttnet</PackageTags>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="MQTTnet" Version="5.0.1.1416" />
+    <PackageReference Include="NModbus" Version="3.0.81" />
+  </ItemGroup>
+
+</Project>

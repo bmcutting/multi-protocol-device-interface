@@ -1,0 +1,33 @@
+<Project>
+
+  <!-- Metadatos del paquete NuGet. Solo DeviceChannel/DeviceChannel.csproj
+       genera paquete y añade su <Description> y <PackageTags>.
+       Demo y TestSlave declaran IsPackable=false. -->
+  <PropertyGroup>
+    <Version>0.1.0</Version>
+    <Authors>Brian Michel</Authors>
+    <Copyright>Copyright © Brian Michel 2026</Copyright>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <PackageProjectUrl>https://github.com/bmcutting/multi-protocol-device-interface</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/bmcutting/multi-protocol-device-interface.git</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageTags>industrial;iot;modbus;mqtt;scada;automation</PackageTags>
+
+    <!-- IntelliSense para quien consuma el paquete: los /// viajan en el .nupkg. -->
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <NoWarn>$(NoWarn);CS1591</NoWarn>
+
+    <!-- Símbolos y SourceLink: el depurador del consumidor puede entrar en el código. -->
+    <IncludeSymbols>true</IncludeSymbols>
+    <SymbolPackageFormat>snupkg</SymbolPackageFormat>
+    <PublishRepositoryUrl>true</PublishRepositoryUrl>
+    <EmbedUntrackedSources>true</EmbedUntrackedSources>
+    <ContinuousIntegrationBuild Condition="'$(GITHUB_ACTIONS)' == 'true'">true</ContinuousIntegrationBuild>
+  </PropertyGroup>
+
+  <ItemGroup Condition="'$(IsPackable)' != 'false'">
+    <None Include="$(MSBuildThisFileDirectory)README.md" Pack="true" PackagePath="\" Visible="false" />
+  </ItemGroup>
+
+</Project>

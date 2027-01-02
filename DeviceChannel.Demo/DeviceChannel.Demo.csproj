@@ -5,13 +5,11 @@
     <TargetFramework>net9.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
   </PropertyGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\DeviceChannel.Abstractions\DeviceChannel.Abstractions.csproj" />
-    <ProjectReference Include="..\DeviceChannel.Modbus\DeviceChannel.Modbus.csproj" />
-    <ProjectReference Include="..\DeviceChannel.Mqtt\DeviceChannel.Mqtt.csproj" />
-    <ProjectReference Include="..\DeviceChannel.Configuration\DeviceChannel.Configuration.csproj" />
+    <ProjectReference Include="..\DeviceChannel\DeviceChannel.csproj" />
     <ProjectReference Include="..\DeviceChannel.TestSlave\DeviceChannel.TestSlave.csproj" />
   </ItemGroup>
 
