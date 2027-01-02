@@ -1,3 +1,5 @@
+using DeviceChannel.Abstractions;
+
 namespace DeviceChannel.Demo;
 
 /// <summary>
@@ -20,7 +22,7 @@ public sealed record Options
 
     public bool Help { get; init; }
 
-    public static Options Read(string[] args)
+    public static Result<Options> Read(string[] args)
     {
         var options = new Options();
 
@@ -32,7 +34,7 @@ public sealed record Options
             switch (argument)
             {
                 case "--help" or "-h" or "-?":
-                    return options with { Help = true };
+                    return Result<Options>.Success(options with { Help = true });
 
                 case "--file" or "-f" when value is not null:
                     options = options with { InstallationFile = value };
@@ -47,10 +49,16 @@ public sealed record Options
                     options = options with { SimulatedModbusPort = port };
                     i++;
                     break;
+
+                case "--file" or "-f" or "--simulated-modbus-port":
+                    return Result<Options>.Failure($"Missing or invalid value for {args[i]}.");
+
+                default:
+                    return Result<Options>.Failure($"Unknown option {args[i]}.");
             }
         }
 
-        return options;
+        return Result<Options>.Success(options);
     }
 
     public static void ShowHelp()

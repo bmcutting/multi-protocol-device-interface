@@ -1,9 +1,11 @@
 using System.Buffers;
 using System.Globalization;
+using System.Net.Sockets;
 using System.Runtime.CompilerServices;
 using System.Threading.Channels;
 using DeviceChannel.Abstractions;
 using MQTTnet;
+using MQTTnet.Exceptions;
 using MQTTnet.Protocol;
 
 namespace DeviceChannel.Mqtt;
@@ -71,8 +73,9 @@ public sealed class MqttDeviceChannel : IDeviceChannel
 
             return Result.Success();
         }
-        catch (Exception ex)
+        catch (Exception ex) when (IsLinkFailure(ex))
         {
+            ct.ThrowIfCancellationRequested();
             return Result.Failure($"No se pudo conectar con {_options.Host}:{_options.Port}: {ex.Message}");
         }
     }
@@ -84,8 +87,9 @@ public sealed class MqttDeviceChannel : IDeviceChannel
             await _client.DisconnectAsync(cancellationToken: ct);
             return Result.Success();
         }
-        catch (Exception ex)
+        catch (Exception ex) when (IsLinkFailure(ex))
         {
+            ct.ThrowIfCancellationRequested();
             return Result.Failure($"Error al desconectar de {_options.Host}: {ex.Message}");
         }
     }
@@ -130,13 +134,14 @@ public sealed class MqttDeviceChannel : IDeviceChannel
             await _client.PublishAsync(message, ct);
             return Result.Success();
         }
-        catch (Exception ex)
+        catch (Exception ex) when (IsLinkFailure(ex))
         {
+            ct.ThrowIfCancellationRequested();
             return Result.Failure($"Error al publicar en {mqttData.Topic}: {ex.Message}");
         }
     }
 
-    public async IAsyncEnumerable<Reading> SubscribeAsync(
+    public async IAsyncEnumerable<Result<Reading>> SubscribeAsync(
         DeviceData data,
         TimeSpan period,
         [EnumeratorCancellation] CancellationToken ct = default)
@@ -165,30 +170,9 @@ public sealed class MqttDeviceChannel : IDeviceChannel
             {
                 Reading? next = await ReadNextOrTimeoutAsync(channel.Reader, period, ct);
 
-                if (next is not null)
-                {
-                    Result<Reading> decoded = Decode(next, mqttData);
-
-                    if (decoded.IsSuccess)
-                        yield return decoded.Value;
-
-                    continue;
-                }
-
-                Reading? last;
-                lock (_cacheLock)
-                    _lastReadings.TryGetValue(mqttData.Topic, out last);
-
-                if (last is null)
-                {
-                    yield return Reading.Empty(_time.GetUtcNow());
-                    continue;
-                }
-
-                Result<Reading> lastDecoded = Decode(last, mqttData);
-
-                if (lastDecoded.IsSuccess)
-                    yield return lastDecoded.Value;
+                yield return next is not null
+                    ? Decode(next, mqttData)
+                    : await ReadAsync(mqttData, ct);
             }
         }
         finally
@@ -215,6 +199,15 @@ public sealed class MqttDeviceChannel : IDeviceChannel
     }
 
     #region Helpers
+
+    /// <summary>
+    /// MQTTnet señala con <see cref="OperationCanceledException"/> que venció el
+    /// tiempo de conexión, y a veces con un error de conexión que se canceló el
+    /// token. Por eso la cancelación se decide mirando el token, no el tipo.
+    /// </summary>
+    private static bool IsLinkFailure(Exception ex) =>
+        ex is MqttCommunicationException or MqttProtocolViolationException
+            or SocketException or IOException or OperationCanceledException;
 
     private Task OnMessageReceivedAsync(MqttApplicationMessageReceivedEventArgs e)
     {

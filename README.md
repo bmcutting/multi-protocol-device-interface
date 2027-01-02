@@ -15,16 +15,17 @@ los canales existentes ni el código que consume los datos.
 | Proyecto | Contenido |
 | --- | --- |
 | `DeviceChannel` | La biblioteca, publicada como un único paquete NuGet. Se organiza en cuatro carpetas, cada una con su espacio de nombres (ver la tabla siguiente). |
-| `DeviceChannel.Demo` | Consumidor que usa ambos canales sin una sola línea específica de protocolo. |
+| `DeviceChannel.Demo` | Menú de consola que lee, escribe y vigila los dispositivos con el mismo código para ambos protocolos. |
 | `DeviceChannel.TestSlave` | Esclavo Modbus TCP en memoria para probar sin hardware. |
+| `DeviceChannel.Tests` | Tests de los canales, el cargador y las opciones de la demostración. |
 
 Dentro de `DeviceChannel`:
 
 | Carpeta y espacio de nombres | Contenido |
 | --- | --- |
 | `Abstractions` → `DeviceChannel.Abstractions` | El contrato: `IDeviceChannel`, `Reading`, `DeviceData`, `Result`. No usa nada de Modbus ni de MQTT. |
-| `Modbus` → `DeviceChannel.Modbus` | Canal Modbus TCP sobre NModbus. |
-| `Mqtt` → `DeviceChannel.Mqtt` | Canal MQTT sobre MQTTnet. |
+| `Modbus` → `DeviceChannel.Modbus` | Canal Modbus TCP sobre NModbus y `ModbusDeviceData`. |
+| `Mqtt` → `DeviceChannel.Mqtt` | Canal MQTT sobre MQTTnet y `MqttDeviceData`. |
 | `Configuration` → `DeviceChannel.Configuration` | Construye la instalación desde un archivo JSON. |
 
 Para usarlo en otro proyecto:
@@ -130,46 +131,26 @@ un sensor no se confunda con normalidad.
 
 ## B. Contra un esclavo y un broker reales
 
-Si ya tienes corriendo un simulador Modbus —ModRSsim2, Diagslave, un PLC— y un
-broker Mosquitto, la demostración puede usarlos en lugar de los simulados:
+Las direcciones se cambian en el archivo de instalación, no en la línea de
+comandos. Copia `DeviceChannel.Demo/installation.json`, ajusta los `endpoint`,
+`unitId` y `startAddress` a tu equipo (ver [Definir los
+dispositivos](#definir-los-dispositivos)) y arranca sin simuladores:
 
 ```bash
-dotnet run --project DeviceChannel.Demo -- --modbus 127.0.0.1:502 --mqtt 127.0.0.1:1883
+dotnet run --project DeviceChannel.Demo -- --file planta.json --no-simulator
 ```
 
-`--modbus` desactiva el esclavo simulado y `--mqtt` desactiva los sensores
-simulados, de modo que se pueden combinar por separado:
+| Opción | Efecto |
+| --- | --- |
+| `--file <ruta>` | Archivo de instalación. Por defecto, `installation.json`. |
+| `--no-simulator` | No levanta el esclavo ni los sensores simulados. |
+| `--simulated-modbus-port <puerto>` | Puerto del esclavo simulado, 5020 por defecto. El `endpoint` del archivo debe coincidir. |
 
-```bash
-# Esclavo real, sensores MQTT simulados
-dotnet run --project DeviceChannel.Demo -- --modbus 127.0.0.1:502
-
-# Esclavo simulado, broker real sin sensores simulados
-dotnet run --project DeviceChannel.Demo -- --mqtt 127.0.0.1:1883
-```
-
-La cabecera indica en todo momento qué se está usando:
-
-```
-  Modbus  127.0.0.1:502 unit 1   (real)
-  MQTT    127.0.0.1:1883 hospital/room302/#   (not simulated)
-```
-
-### Ajustar las direcciones
-
-Por defecto la demostración espera la temperatura en el registro 0, la consigna
-en el 2 y la luz en la bobina 0, con el esclavo número 1. Si tu dispositivo usa
-otras, se indican al arrancar:
-
-```bash
-dotnet run --project DeviceChannel.Demo --   --modbus 192.168.1.50:502 --unit 3 --temperature 100 --setpoint 102 --light 5
-```
-
-`dotnet run --project DeviceChannel.Demo -- --help` lista todas las opciones.
+Una opción desconocida detiene el programa con un error.
 
 ### Publicar a mano en MQTT
 
-Con `--mqtt` no hay sensores simulados, así que los dos dispositivos
+Con `--no-simulator` no hay sensores simulados, así que los dos dispositivos
 inalámbricos aparecen como `no data yet` hasta que alguien publique. Desde
 otra terminal:
 
@@ -261,13 +242,6 @@ Esa restricción no viaja en ninguna trama, así que se declara en el contrato c
 ocurre con una sonda: la temperatura de la habitación está en un registro que
 Modbus deja escribir, y aun así escribirla no significa nada.
 
-### Añadir un protocolo
-
-Todo el conocimiento de protocolos vive en `InstallationLoader`, en un `switch`
-de dos ramas que decide qué canal construir para cada origen. Sumar OPC UA
-es añadir una rama ahí y su implementación de `IDeviceChannel`. El código que
-consume los datos no se toca.
-
 ## Lo que cada protocolo no implementa
 
 Ninguno de los dos implementa el contrato entero. Cada uno resuelve de fábrica
@@ -340,19 +314,22 @@ dispositivo que deja de publicar no genera ningún evento, y un consumidor que
 solo escucha eventos no distingue eso de un proceso estable. Al vencer el plazo,
 el canal reemite el último valor conocido.
 
+La suscripción entrega `Result<Reading>`, igual que `ReadAsync`. Si el enlace
+falla, el consumidor recibe el fallo y la secuencia sigue abierta. Modbus lo
+emite una sola vez, hasta que se recupera; MQTT lo repite en cada período.
+
 ### Los accesos Modbus se serializan
 
-Modbus TCP sobre un mismo socket es estrictamente petición-respuesta: se manda
-una consulta, se espera la respuesta, y hasta que no llega no se puede mandar la
-siguiente. No es una limitación de esta implementación, es cómo está definido el
-protocolo. Si dos consultas salen a la vez, las respuestas vuelven sin nada que
-indique a cuál corresponde cada una.
+Modbus TCP numera cada petición, así que el protocolo permite tener varias en
+curso por la misma conexión. En la práctica muchos equipos atienden una sola
+cada vez, y el cliente que usa este canal espera cada respuesta antes de enviar
+la siguiente consulta.
 
 Un programa que solo lee de vez en cuando nunca se topa con eso. El problema lo
 crea la suscripción fabricada: `SubscribeAsync` deja un bucle sondeando en
 segundo plano, y ese bucle usa la misma conexión por la que el consumidor sigue
 pidiendo lecturas y escrituras cuando le conviene. Dos cosas hablando a la vez
-por un enlace que no lo admite.
+por un enlace que atiende una cada vez.
 
 Por eso todas las transacciones —las del sondeo y las del consumidor— pasan por
 un `SemaphoreSlim`, que es un cerrojo que solo deja pasar a uno a la vez y hace
@@ -368,9 +345,13 @@ diferencia entre traer una operación de fábrica y tener que fabricarla.
 
 ## Añadir un protocolo
 
-Implementar `IDeviceChannel` y una subclase de `DeviceData` con lo que ese
-protocolo necesite para localizar un dato. Nada más: ni los canales
-existentes ni el código que consume los datos se tocan.
+1. Una subclase de `DeviceData` con lo que el protocolo necesita para localizar
+   un dato.
+2. Una implementación de `IDeviceChannel`.
+3. Para declararlo en el archivo JSON: sus campos en `DataEntry` y una rama en
+   `CreateChannel` y otra en `CreateData`, dentro de `InstallationLoader`.
+
+Los canales existentes y el código que consume los datos no se tocan.
 
 Al hacerlo, las preguntas que conviene contestar son las mismas que resolvieron
 estos dos: qué mitad del contrato trae el protocolo, qué hay que fabricarle, qué

@@ -1,5 +1,6 @@
 using System.Globalization;
 using MQTTnet;
+using MQTTnet.Exceptions;
 using MQTTnet.Protocol;
 
 namespace DeviceChannel.TestSlave;
@@ -36,8 +37,12 @@ public sealed class MqttDeviceSimulator
         {
             await client.ConnectAsync(options, ct);
         }
-        catch (Exception)
+        catch (Exception ex) when (ex is MqttCommunicationException or OperationCanceledException)
         {
+            if (!ct.IsCancellationRequested)
+                Console.WriteLine($"No MQTT broker at {_host}:{_port}: the wireless sensors are not simulated.");
+
+            client.Dispose();
             return;
         }
 

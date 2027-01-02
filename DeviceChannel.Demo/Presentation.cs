@@ -27,15 +27,6 @@ public static class Presentation
         };
     }
 
-    /// <summary>Whether the device takes a switch rather than a number.</summary>
-    public static bool IsSwitch(this ConfiguredData data) =>
-        data.Data switch
-        {
-            ModbusDeviceData modbus => modbus.DataType is ModbusDataType.Bool,
-            MqttDeviceData mqtt => mqtt.PayloadType is MqttPayloadType.Boolean,
-            _ => false,
-        };
-
     public static string InputHint(this ConfiguredData data) =>
-        data.IsSwitch() ? "on / off" : $"number in {data.Unit}";
+        data.IsBoolean ? "on / off" : $"number in {data.Unit}";
 }

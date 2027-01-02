@@ -6,11 +6,19 @@ using DeviceChannel.TestSlave;
 
 // ---------------------------------------------------------------------------
 // Room 302 of a hospital. The devices are not written here: they come from
-// installation.json, which also decides which protocol each one speaks. This
-// file only knows IDeviceChannel.
+// installation.json, which also decides which protocol each one speaks.
 // ---------------------------------------------------------------------------
 
-var options = Options.Read(args);
+Result<Options> parsed = Options.Read(args);
+
+if (parsed.IsFailure)
+{
+    Write($"{parsed.Error} Use --help to list the options.", ConsoleColor.Red);
+    Environment.ExitCode = 1;
+    return;
+}
+
+Options options = parsed.Value;
 
 if (options.Help)
 {
@@ -65,15 +73,22 @@ while (!quit && !cts.IsCancellationRequested)
     string choice = Console.ReadLine()?.Trim() ?? "0";
     Console.WriteLine();
 
-    switch (choice)
+    try
     {
-        case "1": await ConnectAsync(); break;
-        case "2": await DisconnectAsync(); break;
-        case "3": await ReadAllAsync(); break;
-        case "4": await WriteOneAsync(); break;
-        case "5": await WatchAsync(); break;
-        case "0": quit = true; break;
-        default: Write("  Unknown option.", ConsoleColor.DarkYellow); break;
+        switch (choice)
+        {
+            case "1": await ConnectAsync(); break;
+            case "2": await DisconnectAsync(); break;
+            case "3": await ReadAllAsync(); break;
+            case "4": await WriteOneAsync(); break;
+            case "5": await WatchAsync(); break;
+            case "0": quit = true; break;
+            default: Write("  Unknown option.", ConsoleColor.DarkYellow); break;
+        }
+    }
+    catch (OperationCanceledException) when (cts.IsCancellationRequested)
+    {
+        quit = true;
     }
 
     Console.WriteLine();
@@ -172,7 +187,7 @@ async Task WriteOneAsync()
     ConfiguredData target = writable[chosen - 1];
     object value;
 
-    if (target.IsSwitch())
+    if (target.IsBoolean)
     {
         string question = target.Unit switch
         {
@@ -199,6 +214,7 @@ async Task WriteOneAsync()
     }
 
     Console.WriteLine();
+    DateTimeOffset writtenAt = DateTimeOffset.UtcNow;
     Result result = await target.Channel.WriteAsync(target.Data, value, cts.Token);
 
     if (result.IsFailure)
@@ -209,15 +225,28 @@ async Task WriteOneAsync()
 
     Write($"  Written to {target.Name} over {target.Protocol}.", ConsoleColor.Green);
 
-    // On MQTT the value travels to the broker and comes back as a publication,
-    // so the read-back is not immediate the way a Modbus register is.
-    if (target.Protocol == "MQTT")
-        await Task.Delay(TimeSpan.FromMilliseconds(300));
-
-    Result<Reading> readBack = await target.Channel.ReadAsync(target.Data, cts.Token);
+    Result<Reading> readBack = await ReadBackAsync(target, writtenAt);
 
     if (readBack.IsSuccess)
         Console.WriteLine($"  Check: it now reads {target.Describe(readBack.Value)}.");
+}
+
+// A channel may answer with a value it received before the write, so this waits
+// up to half a second for a newer one.
+async Task<Result<Reading>> ReadBackAsync(ConfiguredData target, DateTimeOffset writtenAt)
+{
+    for (int attempt = 0; ; attempt++)
+    {
+        Result<Reading> result = await target.Channel.ReadAsync(target.Data, cts.Token);
+
+        if (result.IsFailure || attempt == 10)
+            return result;
+
+        if (result.Value.HasValue && result.Value.Timestamp >= writtenAt)
+            return result;
+
+        await Task.Delay(TimeSpan.FromMilliseconds(50), cts.Token);
+    }
 }
 
 async Task WatchAsync()
@@ -256,9 +285,17 @@ async Task WatchOneAsync(ConfiguredData data, CancellationToken ct)
 
     try
     {
-        await foreach (Reading reading in data.Channel.SubscribeAsync(
+        await foreach (Result<Reading> result in data.Channel.SubscribeAsync(
             data.Data, TimeSpan.FromSeconds(2), ct))
         {
+            if (result.IsFailure)
+            {
+                Write($"  {data.Name,-22} ERROR   {result.Error}", ConsoleColor.Red);
+                continue;
+            }
+
+            Reading reading = result.Value;
+
             // The channel repeats the last known value when the deadline
             // expires with no news. The Timestamp, unchanged, gives it away.
             bool repeated = previous == reading.Timestamp;
