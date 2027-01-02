@@ -27,15 +27,6 @@ public sealed record Reading
         new(null, timestamp);
 
     public override string ToString() => HasValue
-        ? $"{Format(Value)} {Timestamp:HH:mm:ss.fff}"
+        ? $"{Value} {Timestamp:HH:mm:ss.fff}"
         : $"[sin dato] {Timestamp:HH:mm:ss.fff}";
-
-    private static string Format(object? value) => value switch
-    {
-        null => "null",
-        bool[] bits => string.Join(",", bits),
-        ushort[] regs => string.Join(",", regs),
-        byte[] payload => System.Text.Encoding.UTF8.GetString(payload),
-        _ => value.ToString() ?? "null",
-    };
 }
